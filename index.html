@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Host Recorder</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23191b1f'/><circle cx='16' cy='16' r='8' fill='%23e5382f'/></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="start" class="screen">
+  <div class="sheet">
+    <h1>Host Recorder</h1>
+    <p class="lead">Read the script, look at the lens, send one folder. Voice and camera are recorded here, already in sync.</p>
+    <div id="nope" class="warn" hidden></div>
+    <div id="recent"></div>
+    <button id="try" class="card first"><b>First time? Try a practice round</b><span>About a minute: two lines, one on camera. It shows you the keys, and nothing is kept.</span></button>
+    <section class="card">
+      <h2>New script</h2>
+      <label for="link">Google Doc link</label>
+      <div class="row"><input id="link" type="url" placeholder="https://docs.google.com/document/d/..." autocomplete="off" spellcheck="false"><button id="load" class="primary">Load</button></div>
+      <p id="loadmsg" class="hint">Yellow lines become camera parts. Pink notes are shown, never recorded.</p>
+      <details id="pastebox"><summary>Or paste the script</summary>
+        <p class="hint">Open the doc, select everything (Ctrl+A or Cmd+A), copy it, then paste here. The yellow comes along.</p>
+        <div id="paste" contenteditable="true" role="textbox" aria-label="Paste the script here"></div>
+      </details>
+    </section>
+    <button id="openfolder" class="quiet">Open a recording folder from this computer</button>
+  </div>
+</main>
+
+<main id="setup" class="screen" hidden>
+  <div class="sheet wide">
+    <div class="between"><div><h1 id="s-title"></h1><p id="s-stats" class="lead"></p></div><button id="s-done" class="primary big">Start recording</button></div>
+    <div class="cols">
+      <section class="card foldercard"><h2>Save folder</h2>
+        <p class="hint">Every line is saved here the moment you finish it. Pick a folder inside Google Drive and it uploads by itself.</p>
+        <button id="pick">Choose folder</button> <span id="folder" class="ok"></span></section>
+      <section class="card"><h2>Microphone</h2>
+        <select id="mic" aria-label="Microphone"></select>
+        <div class="meter" aria-hidden="true"><i id="m1"></i><b></b></div><div id="db1" class="db"></div>
+        <label class="sl"><span>Mic volume</span><input type="range" id="gain1" min="-12" max="30" step="1"><output id="gv1"></output></label>
+        <p id="micmsg" class="hint">Say something at your normal reading volume.</p>
+        <div class="row"><button id="findmic">Find my mic</button><button id="autogain">Set it for me</button><button id="room">Check the room (3 s)</button><button id="mictest">Record 5 s and play it</button></div>
+        <p id="roommsg" class="hint"></p></section>
+      <section class="card span"><h2>Camera</h2>
+        <div class="camgrid"><div><video id="v1" muted playsinline autoplay></video></div><div>
+          <select id="cam" aria-label="Camera"></select>
+          <select id="res" aria-label="Quality"><option value="1080">1080p</option><option value="2160">4K</option><option value="720">720p</option></select>
+          <label class="check"><input type="checkbox" id="lock"> Keep colour and brightness fixed</label>
+          <p id="cinfo" class="hint"></p><ul id="light" class="light"></ul></div></div><h2 class="gap">Picture</h2><div id="pic1" class="pic"></div></section>
+    </div>
+  </div>
+</main>
+
+<div id="studio" class="screen" hidden>
+  <header>
+    <button id="home" class="quiet" title="Back to the start">Host Recorder</button>
+    <div class="seg" id="mode" role="group" aria-label="What to record"><button data-m="all">In order</button><button data-m="voice">Voice only</button><button data-m="cam">Camera only</button></div>
+    <div id="prog"><div class="bar"><i id="pbar"></i></div><span id="ptext"></span></div>
+    <button id="zo" title="Smaller text" aria-label="Smaller text">A&minus;</button><button id="zi" title="Bigger text" aria-label="Bigger text">A+</button><button id="b-update">Update script</button><button id="b-set">Settings</button><button id="b-help" title="Keys (?)">Keys</button><button id="b-fin" class="primary">Finish</button>
+  </header>
+  <nav id="chapters" aria-label="Chapters"></nav>
+  <section id="doc" tabindex="-1"></section>
+  <footer>
+    <button id="recbtn" aria-label="Record"><i></i></button>
+    <div id="state"><strong id="st1"></strong><span id="st2"></span></div>
+    <div class="mic"><div class="meter" aria-hidden="true"><i id="m2"></i><b></b></div><div id="db2" class="db"></div></div>
+    <label class="vol"><span>Mic volume <output id="gv"></output></span><input type="range" id="gain" min="-12" max="30" step="1"></label>
+    <div id="keys"></div>
+  </footer>
+</div>
+
+<div id="camera" hidden>
+  <video id="v2" muted playsinline autoplay></video><img id="ghost" alt="" hidden>
+  <div id="grid" hidden></div>
+  <video id="play" playsinline controls hidden></video>
+  <div id="prompt"><div id="p-grip" title="Drag so it sits right under your lens">&#9650;</div><div id="p-now"></div><div id="p-next"></div></div>
+  <div id="count" hidden></div>
+  <div id="camtop"><strong id="c-title"></strong><div class="meter" aria-hidden="true"><i id="m3"></i><b></b></div><div id="db3" class="db"></div><ul id="light2" class="light"></ul></div>
+  <div id="pic2" class="pic" hidden></div>
+  <div id="cambar"><div id="c-msg"></div><div id="c-btn" class="row"></div></div>
+</div>
+
+<div id="coach" role="status" hidden><small id="coach-n"></small><p id="coach-t"></p><div class="row"><button id="coach-c">I have no camera</button><button id="coach-x">Leave the practice</button></div></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
