@@ -12,15 +12,20 @@ Want it on your own computer? Press the green **Code** button, then **Download Z
 
 1. Paste the link of the Google Doc (shared as "Anyone with the link"), or copy the whole doc and paste it.
 2. Choose a save folder, check the microphone and the camera, press **Start recording**.
-3. Read. **Space** = line done, next line. **R** = say this line again. Silence is cut, so read ahead as long as you like.
+3. Press **Space** once and read, as long as you like, with no key between the lines. Slipped? Click the line you want to start again from and go on reading. **Space** again = this part is done.
 4. At a yellow part the camera opens. Read it through, press **Space**, look at the arrow. The words follow your voice.
 5. Stop any time. The start page offers **Continue** the next day.
-6. **Finish** makes one folder, `Send this`: `voice.wav`, `cam-01.mp4`, `cam-02.mp4` and so on, `notes.txt` and `handin.json`.
+6. Only the camera parts, or only the voice? Choose it under "How you record", or at the top while you work.
+7. **Finish** makes one folder, `Send this`: `voice.wav`, `cam-01.mp4`, `cam-02.mp4` and so on, `notes.txt` and `handin.json`.
 
 ## Good to know
 
 - **First time?** "Try a practice round" on the first page: two lines and one on camera, about a minute. It shows the keys as you use them. Nothing is kept.
+- **Reading on.** The marked line follows your voice. It is a guess, and it does not matter if it is a line off: where each line sits, and where a new start joins the old one, is found afterwards from the sound. If the page is not sure of a join, it says so on that line: listen there. Do you like a key after every line better? Choose "One line at a time" under "How you record".
+- **Raw sound.** voice.wav is 48 kHz, 24 bit, with the browser's noise suppression, echo cancellation and auto gain off. The page checks that with your microphone and says it under "Microphone". The mic volume slider is plain volume and nothing else. Between days the volume is evened out; Settings turns that off.
+- **Your own sound.** Finish, take `voice.wav` into your audio app, clean it up without cutting or moving anything, save it as WAV, 48 kHz, and drop it on the Finish window. It becomes the voice file and the sound of every camera file. The picture is not touched. A file that runs differently is refused, and the raw voice is kept as `voice-raw.wav` next to the folder.
 - **Hear what you just read.** Stop with Enter, then press **L**. You do not have to go back to the line: L, R (read it again), Backspace (delete), the take keys, E and F all mean the line you just read, until you move the marker.
+- **A crash?** While you read on, the sound is put on your disk every 15 seconds. Open the script again and it is there.
 - **Takes.** Every line keeps all its takes. The arrow keys go through them and play them; the one on screen is the one that is used. Delete has an undo.
 - **Keys.** Press **?** to see them all. Click a key to change it. A foot pedal or a presentation clicker can be the second key.
 - **Which mic.** If the bar stays empty, press "Find my mic" and keep talking for 5 seconds. It listens to every microphone and picks the one that hears you best.
@@ -41,4 +46,4 @@ Want it on your own computer? Press the green **Code** button, then **Download Z
 
 ## Run it yourself
 
-It is three static files. Any web server works, for example `python3 -m http.server 8777 --bind 127.0.0.1` in this folder. Opened as a plain file it works as well, but then the script has to be pasted, because Google does not let a plain file load a doc link.
+It is a few static files. Any web server works, for example `python3 -m http.server 8777 --bind 127.0.0.1` in this folder. Opened as a plain file it works as well, but then the script has to be pasted, because Google does not let a plain file load a doc link.

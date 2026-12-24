@@ -85,3 +85,6 @@ input[type=range]{accent-color:var(--accent);min-height:0;padding:0}.sl{display:
 #coach{position:fixed;left:50%;bottom:98px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));z-index:8;background:#191b1f;color:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 10px 34px rgba(0,0,0,.35)}#coach small{color:#b6bcc5}#coach p{font-size:18px;line-height:1.5;margin:2px 0 10px}
 #coach kbd{background:#fff;color:#111;border-color:#fff;font-size:15px;padding:2px 9px}#coach button{background:none;border-color:#565c66;color:#e6e9ed;min-height:32px;font-size:13px}#coach[hidden],#coach button[hidden]{display:none}
 body.practice .foldercard,body.practice #mode,body.practice #b-update,body.practice #b-fin{display:none}body.practice #prog{margin-left:0}body.practice #toast{bottom:240px}
+#howcard .fld{display:grid;grid-template-columns:80px 1fr;gap:4px 10px;align-items:center;margin:0 0 6px}#howcard select{margin:0}#how .hint{margin-bottom:0;min-height:3.6em}
+@media(min-width:761px){.cols>:nth-child(3){grid-column:2;grid-row:1/3}body.practice .cols>:nth-child(3){grid-column:1/-1;grid-row:auto}}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px 16px;margin-top:14px}.drop.over{border-color:var(--accent);background:var(--panel)}.drop.done{border-style:solid;border-color:var(--ok)}.drop .hint{margin:6px 0 10px}
