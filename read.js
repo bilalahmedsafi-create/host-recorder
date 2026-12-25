@@ -62,14 +62,14 @@ const head = (pcm, a, b = pcm.length) => (b - a > 0.6 * SR ? voiceprint(pcm.suba
 /* a part = the lines up to the next camera part */
 const isLine = (i) => P.items[i]?.t === "line", partEnd = (i) => { let m = i; for (let k = i; k < P.items.length && P.items[k].t !== "cam"; k++) if (isLine(k)) m = k; return m; };
 const linesOf = (a, b) => { const o = []; for (let k = a; k <= b; k++) if (isLine(k)) o.push(k); return o; }, lineBefore = (i) => { for (let k = i - 1; k >= 0 && P.items[k].t !== "cam"; k--) if (isLine(k)) return k; return -1; }, lineAfter = (i) => { for (let k = i + 1; k < P.items.length && P.items[k].t !== "cam"; k++) if (isLine(k)) return k; return -1; };
-function track(s) { const v = voicePace(); let e = 0; V.ls = linesOf(s, partEnd(s)); V.end = V.ls.map((i) => (e += (beats(P.items[i].text) / v) * 1000)); V.k = 0; V.off = -vad.speech; V.sp = vad.speech; }
+const knownRate = () => (P.items.reduce((n, x) => n + (take(x)?.voiced ? beats(x.text) : 0), 0) > 150 ? voicePace() : 0);
+function track(s) { V.ls = linesOf(s, partEnd(s)); V.f = follower(V.ls.map((i) => P.items[i].text), beats, knownRate()); V.k = V.tick = V.votes = 0; V.want = -1; V.rested = false; V.sp = vad.speech; }
 function goLine(i) { if (i === cur) return; const o = cur; cur = P.pos = i; redraw(o); redraw(i); follow(false); }
 function startRun(s) { V.run = true; V.pieces = [{ s, a: V.a }]; V.base = V.safe = V.a; V.chunks = 0; V.id = Math.random().toString(36).slice(2, 7); track(s); note(); }
-/* the marked line follows his voice. It is only a guess: what counts is found afterwards, from the sound. */
-function runTick() {
-  const at = vad.speech + V.off, k = V.k, from = k ? V.end[k - 1] : 0, len = V.end[k] - from;
-  if (k < V.ls.length - 1) { if (vad.quiet > 380 && vad.quiet < 700 && at > from + len * 0.75) { V.off = V.end[k] - vad.speech; V.k++; goLine(V.ls[V.k]); } else if (at > V.end[k] + len * 0.12) { V.k++; goLine(V.ls[V.k]); } }
-  if (k && vad.quiet > 380 && vad.quiet < 700 && at > from + 150 && at < from + len * 0.2) V.off = from - vad.speech;
+/* the marked line follows his voice (follow.js). It is a guess that is corrected all the time: what counts is found afterwards, from the sound. */
+function runTick(ms) {
+  V.f.push(vad.on ? ms : 0, vad.quiet); let p = null; if (vad.on) { V.rested = false; if (++V.tick % 12 === 0) p = V.f.place(); } else if (!V.rested && vad.quiet >= 300) { V.rested = true; p = V.f.rest(vad.quiet); }
+  if (p) { if (p.line === V.k) V.votes = 0; else if (p.line === V.k + 1 || p.sure > 1.5 || (V.want === p.line && ++V.votes >= 2)) { V.k = p.line; V.votes = 0; goLine(V.ls[V.k]); } else { if (V.want !== p.line) V.votes = 0; V.want = p.line; } }
   if (frames - V.safe > 15 * SR) keepSafe();
 }
 /* every 15 seconds the running take is put on the disk, so a crash or an empty battery loses no more than that */
@@ -89,7 +89,7 @@ function restartAt(j) {
 /* how: "end" = the part is read to its end, "stop" = he stops somewhere in it, "drop" = stop, and forget what was said since the last start */
 async function finishRun(how) {
   if (!V.run) return; const ps = V.pieces, l = ps[ps.length - 1], z = partEnd(l.s), K = keep, job = { id: V.id, n: V.chunks }, quiet = vad.heard < 160, said = vad.speech - V.sp; l.b = frames; if (how === "drop" || quiet) l.drop = true;
-  if (how === "end" && !quiet) { const want = V.end[V.end.length - 1], q = said / want; if (hasTake(P.items[z]) || q < 0.55 || q > 1.9) how = "stop"; } if (how === "end" && !l.drop) job.to = z;
+  job.at = quiet || l.drop ? null : V.f.end(); if (how === "end" && !quiet && !P.practice) { const q = said / ((V.ls.reduce((n, i) => n + beats(P.items[i].text), 0) / job.at.rate) * 1000); const left = V.ls.length - 1 - job.at.line; if (hasTake(P.items[z]) || !(left === 0 ? q > 0.4 : left === 1 ? job.at.sure < 4 && q > 0.75 && q < 1.35 : false)) how = "stop"; } if (how === "end" && !l.drop) job.to = z;
   if (quiet && ps.length === 1) { stopVoice(); await dropSafe(takesDir, job.id, job.n, P); save(); return toast(how === "drop" ? "Stopped. Nothing was kept." : "I heard nothing, so nothing was saved."); }
   const next = job.to != null ? nextIdx(z) : -1; stopVoice(); const work = storeRun(K, ps, job);
   if (job.to != null) { // straight on: the camera part, or the next part of the voice
@@ -97,19 +97,18 @@ async function finishRun(how) {
     const m = await work; if (m < 0) return; const o = firstOpen(z); select(o >= 0 ? o : z); setJust(z); return P.practice ? 0 : toast(o >= 0 ? "Saved. This is your next open line." : "Everything is recorded. Press Finish.");
   }
   state("Saving", ""); const m = await work; if (m == null || m < 0 || V.on || C.step) return state(); const n = nextIdx(m), open = n >= 0 && P.items[n].t === "line" && !hasTake(P.items[n]) ? n : firstOpen(m + 1); select(open >= 0 ? open : m); setJust(m);
-  if (P.practice) return; toast(open < 0 ? "Saved. Everything is recorded." : open === n && !job.found ? "Saved. If the marked line is not where you stopped, click the right one and go on from there." : "Saved. This is your next open line.");
+  if (P.practice) return; if (P.open && !job.found && job.sure < ASK && linesOf(ps[ps.length - 1].s, z).length > 1) return stopAsk(m); toast(open < 0 ? "Saved. Everything is recorded." : "Saved. The next open line is marked.");
 }
 
 // ---------------------------------------------------------------- from one long read to lines
 function putTakes(proj, name, ls, sp, meta) { ls.forEach((i, q) => { const x = proj.items[i], s = sp[q], t = { f: name, a: s.a, b: s.b, n: meta.n, run: 1, q, e1: meta.e1, heard: +((s.b - s.a) / SR).toFixed(2), voiced: +s.voiced.toFixed(2), rms: +s.rms.toFixed(1), peak: +s.peak.toFixed(3), day: meta.day, g: meta.g, warn: s.peak > 0.985 ? "Too loud, it crackles" : "" }; if (!q && meta.warn) t.warn ||= meta.warn; x.takes.push(t); x.pick = x.takes.length - 1; delete x.old; }); }
 const lensOf = (ls) => ls.map((i) => Math.max(1, beats(P.items[i].text)));
 /* at which line did he stop? His own older reading knows it best (the last words, found in there), else his speed does. */
-async function whereStopped(ls, pcm, a0, b0, t) {
-  const q = tail(pcm, a0, b0), old = ls.map((i) => take(P.items[i])); if (q && old[0]) { const f = old[0].f; let k = 0; while (k + 1 < ls.length && old[k + 1]?.f === f) k++; if (old[0].run && k > 0) { const w = await readWav(f), c = cutBefore(q, w, old[0].a, Math.min(w.length, old[0].a + (b0 - a0) * 1.6 + 6 * SR), t, true); if (c != null) { let best = 0; for (let j = 0; j <= k; j++) if (Math.abs(old[j].b - c) < Math.abs(old[best].b - c)) best = j; return { m: best, found: true }; } }
-    for (let j = 0; j < Math.min(5, ls.length); j++) if (old[j]) { const w = await readWav(old[j].f); if (cutBefore(q, w, old[j].a, old[j].b + 0.3 * SR, t, true) != null) return { m: j, found: true }; } }
-  const e = levels(pcm.subarray(a0, b0)), said = e.reduce((n, v) => n + (v > t), 0) / 100, v = voicePace(), len = lensOf(ls), ps = pauses(e, t, 8).filter((p) => p[0] > 0 && p[1] < e.length); ps.push([e.length - 1, e.length]); let best = 0, bs = Infinity, sum = 0;
-  for (let m = 0; m < ls.length; m++) { sum += len[m]; const off = Math.log(sum / v / Math.max(0.3, said)) / 0.13; if (off < -5) continue; if (off > 5) break; const f = m < ps.length ? fit(e, ps, t, len.slice(0, m + 1)) : null, c = off * off + (f ? Math.min(40, f.best[m + 1][f.P] + 1.5 * m) / (m + 1) : 9); if (c < bs) { bs = c; best = m; } }
-  if (bs === Infinity) best = sum / v < said ? ls.length - 1 : 0; return { m: best, found: false };
+async function whereStopped(ls, pcm, a0, b0, t, at) {
+  at ||= followed(ls, pcm, a0, b0, t); if (at.sure >= ASK) return { m: Math.min(at.line, ls.length - 1), found: false, sure: at.sure }; const fits = (m) => { const v = share(ls.slice(0, m + 1), pcm, a0, b0, t); return v > 0.7 && v < 1.5; };
+  const q = tail(pcm, a0, b0), old = ls.map((i) => take(P.items[i])); if (q && old[0]) { const f = old[0].f; let k = 0; while (k + 1 < ls.length && old[k + 1]?.f === f) k++; if (old[0].run && k > 0) { const w = await readWav(f), c = cutBefore(q, w, old[0].a, Math.min(w.length, old[0].a + (b0 - a0) * 1.6 + 6 * SR), t, true); if (c != null) { let best = 0; for (let j = 0; j <= k; j++) if (Math.abs(old[j].b - c) < Math.abs(old[best].b - c)) best = j; if (fits(best)) return { m: best, found: true }; } }
+    for (let j = 0; j < Math.min(5, ls.length); j++) if (old[j]) { const w = await readWav(old[j].f); if (cutBefore(q, w, old[j].a, old[j].b + 0.3 * SR, t, true) != null && fits(j)) return { m: j, found: true }; } }
+  return { m: Math.min(at.line, ls.length - 1), found: false, sure: at.sure };
 }
 async function storeRun(K, ps, job) {
   const proj = P, dir = takesDir, z = partEnd(ps[ps.length - 1].s), hold = linesOf(ps[0].s, job.to ?? cur).map((i) => proj.items[i]), t = thr(), day = job.day || today(), g = S.gain; pendingSaves++; for (const x of hold) saving.add(x); let last = -1;
@@ -118,8 +117,8 @@ async function storeRun(K, ps, job) {
     await closeOpen(part[0], proj, t);
     for (let k = 0; k < part.length; k++) {
       const p = part[k], nx = part[k + 1]; if (p.drop) continue; const a0 = Math.round(p.m.a); let b0 = Math.round(p.m.b), ls, sure = true;
-      if (p.to != null) { ls = linesOf(p.s, lineBefore(p.to)); const c = nx && cutBefore(head(nx.pcm, Math.round(nx.m.a), Math.round(nx.m.b)), p.pcm, a0, b0, t); if (c != null && c > a0 + 0.2 * SR) b0 = Math.min(b0, c); else sure = !nx || !hears(p, ls, a0, b0, t); }
-      else if (job.to != null) ls = linesOf(p.s, job.to); else { const all = linesOf(p.s, z), w = await whereStopped(all, p.pcm, a0, b0, t); ls = all.slice(0, w.m + 1); job.found = w.found; if (!w.found) job.open = true; }
+      if (p.to != null) { ls = linesOf(p.s, lineBefore(p.to)); const c = nx && cutBefore(head(nx.pcm, Math.round(nx.m.a), Math.round(nx.m.b)), p.pcm, a0, b0, t); if (c != null && c > a0 + 0.2 * SR && holds(ls, p.pcm, a0, c, t)) b0 = Math.min(b0, c); else sure = !nx || !hears(p, ls, a0, b0, t); }
+      else if (job.to != null) ls = linesOf(p.s, job.to); else { const all = linesOf(p.s, z), w = await whereStopped(all, p.pcm, a0, b0, t, job.at); ls = all.slice(0, w.m + 1); job.found = w.found; job.sure = w.found ? 99 : w.sure; if (!w.found) job.open = true; }
       if (!ls.length) continue; const first = proj.items[ls[0]], name = `read-${pad(ls[0] + 1, 4)}-${first.id}-take${(first.n = (first.n || first.takes.length) + 1)}.wav`, sp = layout(p.pcm, lensOf(ls), a0, b0, t), said = sp.reduce((n, s) => n + s.voiced, 0), q = said / (lensOf(ls).reduce((x, y) => x + y, 0) / voicePace()), known = proj.items.reduce((n, y) => n + (hasTake(y) ? words(y.text) : 0), 0) > 150;
       const warn = known && ls.length > 1 && q < 0.68 ? "Read much faster than usual. Was a line skipped?" : known && ls.length > 1 && q > 1.55 ? "Much longer than the words. Is something said twice?" : "";
       await writeFile(dir, name, new Blob([wavHead(p.pcm.length), pcm24(p.pcm)])); putTakes(proj, name, ls, sp, { n: p.pcm.length, e1: b0, day, g, warn }); last = ls[ls.length - 1]; if (nx && !sure) p.unsure = nx.s; if (job.open) proj.open = { f: name, s: ls[0], m: last };
@@ -131,19 +130,37 @@ async function storeRun(K, ps, job) {
 }
 const JOIN_WARN = "Listen to how this line joins the one before it";
 /* the words he starts with now were not in the piece before. Fine when he stopped right there, a question when the piece is much longer than its lines. */
+const ASK = 3; // under this the sound left it open which line was the last
+let picking = false; const stopShut = () => { picking = false; document.body.classList.remove("picking"); $("stopq").hidden = true; };
+/* the sound did not settle where he stopped: he is asked, once, with the line on screen */
+function stopAsk(m) { const b = (t, f, c = "") => el("button", { textContent: t, className: c, onclick: f }); $("stopq").hidden = false; $("stopq-t").textContent = `Saved. Was this the last line you read? “${P.items[m].text.replace(/\n/g, " ").slice(0, 90)}”`;
+  $("stopq-b").replaceChildren(b("Yes", () => { if (P.open) P.open.ok = 1; save(); stopShut(); $("doc").focus(); }, "primary"), b("No, let me click it", () => { picking = true; document.body.classList.add("picking"); $("stopq-t").textContent = "Click the last line you read."; $("stopq-b").replaceChildren(b("Never mind", stopShut)); $("stopq-b").firstChild.blur(); })); }
+async function lastLineIs(m) {
+  const o = P.open; stopShut(); if (!o || !isLine(m) || m < o.s || partEnd(m) !== partEnd(o.s)) return toast("That line is not in what you just read."); const pcm = await readWav(o.f), old = P.items.flatMap((x) => (x.takes || []).filter((k) => k.f === o.f)); if (!old.length) return; delete P.open;
+  relay(P, o.f, linesOf(o.s, m), pcm, old, old[0].a, old[old.length - 1].e1, thr()); P.open = { f: o.f, s: o.s, m, ok: 1 }; await save(true); redrawAll(); renderNav(); const n = nextIdx(m), k = n >= 0 && !hasTake(P.items[n]) ? n : firstOpen(m + 1); select(k >= 0 ? k : m); setJust(m); toast("Got it. The next open line is marked.");
+}
+/* lays one long read over other lines than first thought */
+function relay(proj, f, ls, pcm, old, a0, b0, t) { const meta = { n: old[0].n, e1: b0, day: old[0].day, g: old[0].g, warn: "" }; for (const x of proj.items) if (x.takes) { const was = take(x); x.takes = x.takes.filter((k) => k.f !== f); x.pick = was && x.takes.includes(was) ? x.takes.indexOf(was) : x.takes.length - 1; } putTakes(proj, f, ls, layout(pcm, lensOf(ls), a0, b0, t), meta); }
+/* The same words can be said in two places. A place found by its sound alone once threw away a minute of good voice, so it only counts when the sound before it
+   holds about as much speech as its lines have, and the follower ends on the same line. */
+const spokenSecs = (pcm, a, b, t) => levels(pcm.subarray(Math.max(0, Math.round(a)), Math.max(0, Math.round(b)))).reduce((n, v) => n + (v > t), 0) / 100, beatsOf = (ls) => lensOf(ls).reduce((x, y) => x + y, 0);
+function followed(ls, pcm, a, b, t) { const f = follower(ls.map((i) => P.items[i].text), beats, knownRate()), e = levels(pcm.subarray(Math.round(a), Math.round(b))); let q = 0; for (let i = 0; i < e.length; i++) { const on = e[i] > t; q = on ? 0 : q + 10; f.push(on ? 10 : 0, q); } return f.end(); }
+const share = (ls, pcm, a, b, t, pace = voicePace()) => (spokenSecs(pcm, a, b, t) * pace) / beatsOf(ls);
+function holds(ls, pcm, a, c, t) { if (c == null || !ls.length) return false; const q = share(ls, pcm, a, c, t, knownRate() || (ls.length > 1 ? followed(ls, pcm, a, c, t).rate : 0) || voicePace()); if (q < 0.78 || q > 1.5) return false; if (ls.length < 2) return true;
+  const z = partEnd(ls[0]), all = linesOf(ls[0], z), w = followed(all, pcm, a, c, t); return w.line === ls.length - 1 || (w.sure < ASK && q > 0.9 && q < 1.15); }
 const hears = (p, ls, a0, b0, t) => { const e = levels(p.pcm.subarray(a0, b0)); return e.reduce((n, v) => n + (v > t), 0) / 100 > (lensOf(ls).reduce((x, y) => x + y, 0) / voicePace()) * 1.25 + 0.8; };
 const redrawAll = () => P.items.forEach((x, i) => spoken(x) && redraw(i));
-/* after a stop only a guess says which line was the last. The line he goes on from settles it. */
+/* after a stop only a guess says which line was the last (ok = he said so himself). The line he goes on from settles it, and a half line he had begun before the stop goes. */
 async function closeOpen(p, proj, t) {
   const o = proj.open; if (!o) return; delete proj.open; const j = p.s; if (j <= o.s || partEnd(j) !== partEnd(o.s) || !proj.items.some((x) => x.takes?.some((k) => k.f === o.f))) return; const ls = linesOf(o.s, lineBefore(j)); if (ls.some((i) => i > o.m && proj.items[i].takes.length)) return;
-  const pcm = await readWav(o.f), old = proj.items.flatMap((x) => (x.takes || []).filter((k) => k.f === o.f)), a0 = old[0].a, end = old[old.length - 1].e1, c = cutBefore(head(p.pcm, Math.round(p.m.a), Math.round(p.m.b)), pcm, a0, end, t), e = levels(pcm.subarray(a0, end)), q = e.reduce((n, v) => n + (v > t), 0) / 100 / (lensOf(ls).reduce((x, y) => x + y, 0) / voicePace());
-  if (c == null && (q < 0.6 || q > 1.6 || j === o.m + 1)) return; const b0 = c ?? end, meta = { n: old[0].n, e1: b0, day: old[0].day, g: old[0].g, warn: "" }; for (const x of proj.items) if (x.takes) { const was = take(x); x.takes = x.takes.filter((k) => k.f !== o.f); x.pick = was && x.takes.includes(was) ? x.takes.indexOf(was) : x.takes.length - 1; } putTakes(proj, o.f, ls, layout(pcm, lensOf(ls), a0, b0, t), meta);
+  const pcm = await readWav(o.f), old = proj.items.flatMap((x) => (x.takes || []).filter((k) => k.f === o.f)), a0 = old[0].a, end = old[old.length - 1].e1, hit = cutBefore(head(p.pcm, Math.round(p.m.a), Math.round(p.m.b)), pcm, a0, end, t), c = holds(ls, pcm, a0, hit, t) ? hit : null, off = (l) => Math.abs(Math.log(share(l, pcm, a0, end, t)));
+  if (c == null && (o.ok || j === o.m + 1 || off(ls) > 0.47 || off(ls) > off(linesOf(o.s, o.m)) - 0.1)) return; relay(proj, o.f, ls, pcm, old, a0, c ?? end, t);
 }
 /* two lines that are used from two different readings: the same word must end the one and start the other */
 async function tie(i, j, t = thr()) {
   const A = take(P.items[i]), B = take(P.items[j]); if (!A || !B || A.f === B.f || (!A.run && !B.run)) return; const more = A.run && A.e1 - A.b > 0.3 * SR, before = B.run && B.q > 0; if (B.warn === JOIN_WARN) B.warn = ""; if (!more && !before) return;
-  const a = await readWav(A.f), b = await readWav(B.f); if (more) { const c = cutBefore(head(b, B.a, B.run ? b.length : B.b), a, A.b - 12 * SR, Math.min(A.e1, A.b + 12 * SR), t); if (c != null && c > A.a + 0.1 * SR) { A.b = Math.min(c, A.e1); return; } }
-  if (before) { const c = cutBefore(tail(a, A.a, A.b), b, Math.max(0, B.a - 12 * SR), B.a + 12 * SR, t, true); if (c != null && c < B.b - 0.1 * SR) { B.a = c; return; } } if (more || before) B.warn ||= JOIN_WARN;
+  const a = await readWav(A.f), b = await readWav(B.f); if (more) { const c = cutBefore(head(b, B.a, B.run ? b.length : B.b), a, A.b - 12 * SR, Math.min(A.e1, A.b + 12 * SR), t); if (c != null && c > A.a + 0.1 * SR && holds([i], a, A.a, Math.min(c, A.e1), t)) { A.b = Math.min(c, A.e1); return; } }
+  if (before) { const c = cutBefore(tail(a, A.a, A.b), b, Math.max(0, B.a - 12 * SR), B.a + 12 * SR, t, true); if (c != null && c < B.b - 0.1 * SR && holds([j], b, c, B.b, t)) { B.a = c; return; } } if (more || before) B.warn ||= JOIN_WARN;
 }
 const tieBoth = async (i) => { if (!isLine(i)) return; const a = lineBefore(i), b = lineAfter(i); if (a >= 0) await tie(a, i); if (b >= 0) await tie(i, b); save(); for (const k of [a, i, b]) if (k >= 0) redraw(k); };
 /* one long pause (he read ahead) becomes a short one; everything else in a long read stays exactly as he said it */

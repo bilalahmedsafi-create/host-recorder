@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Host Recorder</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23191b1f'/><circle cx='16' cy='16' r='8' fill='%23e5382f'/></svg>">
-<link rel="stylesheet" href="app.css">
+<link rel="manifest" href="manifest.webmanifest?v=b68272638e">
+<meta name="theme-color" content="#17191d">
+<link rel="stylesheet" href="app.css?v=b68272638e">
 </head>
 <body>
 <main id="start" class="screen">
@@ -14,6 +16,7 @@
     <p class="lead">Read the script, look at the lens, send one folder. Voice and camera are recorded here, already in sync.</p>
     <div id="nope" class="warn" hidden></div>
     <div id="recent"></div>
+    <button id="install" class="card first" hidden><b>Install it on this computer</b><span>It opens in its own window, starts without internet, and updates by itself.</span></button>
     <button id="try" class="card first"><b>First time? Try a practice round</b><span>About a minute: two lines, one on camera. It shows you the keys, and nothing is kept.</span></button>
     <section class="card">
       <h2>New script</h2>
@@ -34,7 +37,7 @@
     <div class="between"><div><h1 id="s-title"></h1><p id="s-stats" class="lead"></p></div><button id="s-done" class="primary big">Start recording</button></div>
     <div class="cols">
       <section class="card foldercard"><h2>Save folder</h2>
-        <p class="hint">Everything is saved here while you record. Pick a folder inside Google Drive and it uploads by itself.</p>
+        <p class="hint">Everything is saved here while you record. Use a normal folder on this computer. Google Drive or OneDrive can lock a file while it is being written.</p>
         <button id="pick">Choose folder</button> <span id="folder" class="ok"></span></section>
       <section class="card" id="howcard"><h2>How you record</h2><div id="how"></div></section>
       <section class="card"><h2>Microphone</h2>
@@ -42,9 +45,10 @@
         <div class="meter" aria-hidden="true"><i id="m1"></i><b></b></div><div id="db1" class="db"></div>
         <label class="sl"><span>Mic volume</span><input type="range" id="gain1" min="-12" max="30" step="1"><output id="gv1"></output></label>
         <p id="micmsg" class="hint">Say something at your normal reading volume.</p>
-        <div class="row"><button id="findmic">Find my mic</button><button id="autogain">Set it for me</button><button id="room">Check the room (3 s)</button><button id="mictest">Record 5 s and play it</button></div>
-        <p id="roommsg" class="hint"></p><p id="rawmsg" class="hint"></p></section>
-      <section class="card span"><h2>Camera</h2>
+        <div class="row"><button id="autogain">Set the volume for me</button><button id="findmic">Find my mic</button></div>
+        <p id="rawmsg" class="hint"></p>
+        <details><summary>Test it</summary><div class="row"><button id="mictest">Record 5 s and play it</button><button id="room">Check the room (3 s)</button></div><p id="roommsg" class="hint"></p></details></section>
+      <section class="card span" id="camcard"><h2>Camera</h2>
         <div class="camgrid"><div><video id="v1" muted playsinline autoplay></video></div><div>
           <select id="cam" aria-label="Camera"></select>
           <select id="res" aria-label="Quality"><option value="1080">1080p</option><option value="2160">4K</option><option value="720">720p</option></select>
@@ -59,15 +63,15 @@
     <button id="home" class="quiet" title="Back to the start">Host Recorder</button>
     <div class="seg" id="mode" role="group" aria-label="What to record"><button data-m="all">In order</button><button data-m="voice">Voice only</button><button data-m="cam">Camera only</button></div>
     <div id="prog"><div class="bar"><i id="pbar"></i></div><span id="ptext"></span></div>
-    <button id="zo" title="Smaller text" aria-label="Smaller text">A&minus;</button><button id="zi" title="Bigger text" aria-label="Bigger text">A+</button><button id="b-update">Update script</button><button id="b-set">Settings</button><button id="b-help" title="Keys (?)">Keys</button><button id="b-fin" class="primary">Finish</button>
+    <button id="zo" title="Smaller text" aria-label="Smaller text">A&minus;</button><button id="zi" title="Bigger text" aria-label="Bigger text">A+</button><details id="more" class="menu"><summary>More</summary><div><label class="vol"><span>Mic volume <output id="gv"></output></span><input type="range" id="gain" min="-12" max="30" step="1"></label><button id="b-update">Load the script again</button><button id="b-set">Settings</button><button id="b-help">All keys</button></div></details><button id="b-fin" class="primary">Finish</button>
   </header>
   <nav id="chapters" aria-label="Chapters"></nav>
   <section id="doc" tabindex="-1"></section>
+  <div id="stopq" role="status" hidden><p id="stopq-t"></p><div class="row" id="stopq-b"></div></div>
   <footer>
     <button id="recbtn" aria-label="Record"><i></i></button>
     <div id="state"><strong id="st1"></strong><span id="st2"></span></div>
     <div class="mic"><div class="meter" aria-hidden="true"><i id="m2"></i><b></b></div><div id="db2" class="db"></div></div>
-    <label class="vol"><span>Mic volume <output id="gv"></output></span><input type="range" id="gain" min="-12" max="30" step="1"></label>
     <div id="keys"></div>
   </footer>
 </div>
@@ -86,9 +90,11 @@
 <div id="coach" role="status" hidden><small id="coach-n"></small><p id="coach-t"></p><div class="row"><button id="coach-c">I have no camera</button><button id="coach-x">Leave the practice</button></div></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="read.js"></script>
-<script src="voice.js"></script>
-<script src="sound.js"></script>
-<script src="app.js"></script>
+<div id="newver" role="status" hidden><span>A new version is ready.</span><button id="newver-b">Update now</button></div>
+<script src="follow.js?v=b68272638e"></script>
+<script src="read.js?v=b68272638e"></script>
+<script src="voice.js?v=b68272638e"></script>
+<script src="sound.js?v=b68272638e"></script>
+<script src="app.js?v=b68272638e"></script>
 </body>
 </html>
