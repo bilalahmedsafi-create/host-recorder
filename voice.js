@@ -7,11 +7,11 @@ const VOICE_FX = {
   peaks: [-12, -8],
   /* q and the width of the 250 Hz bell are not in his text: read from the curve on his screenshot, which this follows within 0.1 dB */
   eq: { cut: 80, q: 0.88, bells: [{ f: 250, db: 2, oct: 1.1 }, { f: 2600, db: -3, oct: 1 }] },
-  /* pre-open: his text says 53 ms, his screenshot 5 ms. The screenshot is the plug-in itself */
-  gate: { open: -52, hyst: -6, pre: 5, attack: 3, hold: 150, release: 300, rms: 15, low: 100, high: 6000, dry: -15 },
+  /* pre-open: 53 ms, his answer of 25 Dec. The delay it needs is taken out again, so nothing moves */
+  gate: { open: -52, hyst: -6, pre: 53, attack: 3, hold: 150, release: 300, rms: 15, low: 100, high: 6000, dry: -15 },
   comp: { at: -28, ratio: 3, attack: 10, release: 150, knee: 3, rms: 5, low: 100, out: 3 },
-  /* at = -14 is about -15 LUFS, -12 is about -17: the one on his screenshot, and his pick when it distorts */
-  limit: { at: -12, top: -1, release: 15, look: 4 },
+  /* -14, his answer of 25 Dec. -12 is 2 dB quieter: his pick if it ever sounds distorted */
+  limit: { at: -14, top: -1, release: 15, look: 4 },
 };
 const fxDb = (v) => 20 * Math.log10(Math.max(v, 1e-9)), fxLin = (d) => 10 ** (d / 20);
 
@@ -57,7 +57,7 @@ function fxLoudness() {
   const a = fxFilter([1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585]), b = fxFilter([1, -2, 1, -1.99004745483398, 0.99007225036621]), q = []; let s = 0, n = 0;
   return { push(x) { for (const v of x) { const y = b(a(v)); s += y * y; if (++n === 4800) { q.push(s / n); s = n = 0; } } }, lufs() { const w = []; for (let i = 3; i < q.length; i++) w.push((q[i] + q[i - 1] + q[i - 2] + q[i - 3]) / 4); const L = (l) => -0.691 + 10 * Math.log10(l.reduce((m, v) => m + v, 0) / l.length + 1e-18), one = w.filter((v) => -0.691 + 10 * Math.log10(v + 1e-18) > -70); if (!one.length) return null; const gate = L(one) - 10; return L(one.filter((v) => -0.691 + 10 * Math.log10(v + 1e-18) > gate)); } };
 }
-/* the same numbers with the limiter where he wants it: -12, or -14 for 2 dB more */
+/* the same numbers with the limiter where he wants it: -14, or -12 when it distorts */
 const fxWith = (at) => ({ ...VOICE_FX, limit: { ...VOICE_FX.limit, at } });
 /* a short piece at once, to listen to */
 function fxWhole(x, at = VOICE_FX.limit.at, rate = 48000) { const m = fxPeakMeter(rate); m.push(x); const c = voiceChain({ rate, trim: fxTrim(m.peak()), fx: fxWith(at) }), a = c.push(x), b = c.end(), o = new Float32Array(x.length); o.set(a); o.set(b, a.length); return o; }
